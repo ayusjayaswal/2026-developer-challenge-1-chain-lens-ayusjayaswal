@@ -22,6 +22,9 @@ set -euo pipefail
 #   - Exits 0 on success, 1 on error
 ###############################################################################
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="$SCRIPT_DIR/src"
+
 error_json() {
   local code="$1"
   local message="$2"
@@ -51,6 +54,8 @@ if [[ "${1:-}" == "--block" ]]; then
 
   # Create output directory
   mkdir -p out
+  python3 "$SRC_DIR/main.py" --block "$BLK_FILE" "$REV_FILE" "$XOR_FILE"
+  exit $?
 
   # TODO: Implement block parsing
   #   1. Read and XOR-decode blk*.dat and rev*.dat using xor.dat key
@@ -61,9 +66,6 @@ if [[ "${1:-}" == "--block" ]]; then
   #   6. Identify coinbase, decode BIP34 height
   #   7. Write out/<block_hash>.json for each block
 
-  error_json "NOT_IMPLEMENTED" "Block parsing is not yet implemented"
-  echo "Error: Block parsing is not yet implemented" >&2
-  exit 1
 fi
 
 # --- Single-transaction mode ---
@@ -83,7 +85,8 @@ fi
 
 # Create output directory
 mkdir -p out
-
+python3 "$SRC_DIR/main.py" "$FIXTURE"
+exit $?
 # TODO: Implement transaction parsing
 #   1. Read fixture JSON (network, raw_tx, prevouts)
 #   2. Parse raw_tx hex (version, inputs, outputs, witness, locktime)
@@ -93,7 +96,3 @@ mkdir -p out
 #   6. Detect RBF, timelocks, warnings
 #   7. Build and output JSON report
 #   8. Write to out/<txid>.json and print to stdout
-
-error_json "NOT_IMPLEMENTED" "Transaction parsing is not yet implemented"
-echo "Error: Transaction parsing is not yet implemented" >&2
-exit 1
