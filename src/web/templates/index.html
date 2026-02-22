@@ -900,29 +900,88 @@ async function doBlock() {
   finally{$('block-ld').classList.remove('on');}
 }
 
+function drawPie(id, entries, total) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+
+  const ctx = canvas.getContext('2d');
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const r  = 90;
+
+  let start = -Math.PI / 2;
+
+  entries.forEach(([type, count]) => {
+    const slice = (count / total) * Math.PI * 2;
+    const col = TYPE_COL[type] || '#928374';
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, start + slice);
+    ctx.closePath();
+    ctx.fillStyle = col + 'cc';
+    ctx.fill();
+
+    start += slice;
+  });
+
+  // center hole (optional donut style — looks cleaner)
+  ctx.beginPath();
+  ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+  ctx.fillStyle = '#fbf1c7';
+  ctx.fill();
+
+  ctx.fillStyle = '#3c3836';
+  ctx.font = 'bold 14px Roboto';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(total + ' tx', cx, cy);
+}
+
 function rBlock(data) {
   const out=$('block-out');
   out.innerHTML=(data.blocks||[]).map((blk,bi)=>{
     if(!blk.ok) return `<div class="errbox on">Block ${bi+1}: ${JSON.stringify(blk.error||blk)}</div>`;
     const bh=blk.block_header||{}, st=blk.block_stats||{}, cb=blk.coinbase||{};
     const txs=blk.transactions||[];
-    const pieH=(()=>{
-      const s=st.script_type_summary; if(!s) return '';
-      const es=Object.entries(s).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
-      const tot=es.reduce((a,[,v])=>a+v,0); if(!tot) return '';
-      return `<div style="margin-top:12px"><div class="txl-hdr">Script type distribution</div>
-        ${es.map(([t,c])=>{
-          const p=(c/tot*100).toFixed(1), col=TYPE_COL[t]||'#928374';
-          return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:14px">
-            <div style="width:76px;color:var(--fg4);text-align:right">${t}</div>
-            <div style="flex:1;height:13px;background:var(--bg);border:1px solid var(--border);overflow:hidden;max-width:260px">
-              <div style="width:${p}%;height:100%;background:${col}33;border-left:2px solid ${col}"></div>
-            </div>
-            <div style="width:32px;color:${col};font-weight:700">${c}</div>
-            <div style="width:42px;color:var(--fg4)">${p}%</div>
-          </div>`;
-        }).join('')}</div>`;
-    })();
+const pieH = (() => {
+  const s = st.script_type_summary;
+  if (!s) return '';
+
+  const entries = Object.entries(s)
+    .filter(([,v]) => v > 0)
+    .sort((a,b) => b[1] - a[1]);
+
+  const total = entries.reduce((a,[,v]) => a + v, 0);
+  if (!total) return '';
+
+  const canvasId = `pie-${bi}`;
+  
+  setTimeout(() => drawPie(canvasId, entries, total), 0);
+
+  return `
+    <div style="margin-top:14px">
+      <div class="txl-hdr">Script type distribution</div>
+      <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+        <canvas id="${canvasId}" width="220" height="220"></canvas>
+        <div>
+          ${entries.map(([t,c])=>{
+            const col = TYPE_COL[t] || '#928374';
+            const p = (c/total*100).toFixed(1);
+            return `
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px">
+                <div style="width:14px;height:14px;background:${col}"></div>
+                <div style="width:80px">${t}</div>
+                <div style="font-weight:700;color:${col}">${c}</div>
+                <div style="color:var(--fg4)">${p}%</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+})();
     const txRows=txs.map((tx,ti)=>{
       if(!tx?.txid) return '';
       const isCb=tx.vin?.[0]?.txid?.match(/^0{64}$/);
