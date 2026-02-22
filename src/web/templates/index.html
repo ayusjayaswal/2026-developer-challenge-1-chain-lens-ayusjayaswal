@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bitcoin Transaction Visualizer</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+/* ── GRUVBOX LIGHT ── */
+:root {
+  --bg:      #fbf1c7;
+  --bg1:     #f2e5bc;
+  --bg2:     #ebdbb2;
+  --bg3:     #d5c4a1;
+  --bg4:     #bdae93;
+  --fg:      #3c3836;
+  --fg2:     #504945;
+  --fg3:     #665c54;
+  --fg4:     #7c6f64;
+  --red:     #cc241d;
+  --red-s:   #9d0006;
+  --orange:  #d65d0e;
+  --yellow-s:#b57614;
+  --green:   #79740e;
+  --green-s: #98971a;
+  --teal:    #427b58;
+  --blue:    #076678;
+  --blue-s:  #458588;
+  --purple:  #8f3f71;
+  --gray:    #928374;
+  --border:  #d5c4a1;
+  --font: 'Roboto', Arial, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 17px; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ── NAV ── */
+.nav {
+  background: var(--bg2);
+  border-bottom: 2px solid var(--bg4);
+  text-align: center;
+  padding: 0;
+}
+.nav-inner { display: inline-flex; }
+.tab {
+  padding: 11px 32px;
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--fg3);
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.tab:hover { color: var(--fg); background: var(--bg1); }
+.tab.active { color: var(--orange); border-bottom-color: var(--orange); background: var(--bg); font-weight: 700; }
+
+/* ── LAYOUT ── */
+.main { max-width: 900px; margin: 0 auto; padding: 28px 20px 80px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ── INPUT ── */
+.input-section { margin-bottom: 24px; }
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg3);
+  margin-bottom: 6px;
+}
+textarea {
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--bg4);
+  border-radius: 0;
+  color: var(--fg);
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  padding: 9px 11px;
+  resize: vertical;
+  min-height: 120px;
+  outline: none;
+  transition: border-color 0.12s;
+}
+textarea:focus { border-color: var(--blue-s); }
+
+.btn-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+/* Late 2000s buttons */
+.btn {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 5px 16px;
+  border-radius: 2px;
+  border: 1px solid;
+  cursor: pointer;
+  line-height: 1.5;
+  transition: filter 0.08s;
+}
+.btn:active { filter: brightness(0.9); }
+.btn-primary {
+  background: var(--bg2);
+  border-color: var(--bg4);
+  border-bottom-color: #9e9484;
+  border-right-color: #9e9484;
+  color: var(--fg);
+}
+.btn-primary:hover { background: var(--bg1); }
+.btn-action {
+  background: linear-gradient(to bottom, #b8bb26, #98971a);
+  border-color: #79740e;
+  border-bottom-color: #5a550a;
+  border-right-color: #5a550a;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.3);
+}
+.btn-action:hover { background: linear-gradient(to bottom, #c3c732, #a8a71e); }
+
+/* tiny inline copy button */
+.copy-btn {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--bg4);
+  border-bottom-color: #9e9484;
+  background: var(--bg2);
+  color: var(--fg3);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background 0.1s, color 0.1s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.copy-btn:hover { background: var(--bg3); color: var(--fg); }
+.copy-btn.copied { background: var(--green-s); border-color: var(--green); color: #fff; }
+
+.hint { font-size: 13px; color: var(--fg4); margin-top: 6px; }
+code { font-family: 'Courier New', monospace; font-size: 13px; color: var(--blue); }
+
+/* ── FEEDBACK ── */
+.errbox {
+  display: none;
+  background: #fff0f0;
+  border: 1px solid #e9b0b0;
+  border-left: 4px solid var(--red);
+  padding: 10px 14px;
+  color: var(--red-s);
+  font-size: 15px;
+  margin-bottom: 16px;
+}
+.errbox.on { display: block; }
+.loader { display: none; padding: 48px; text-align: center; color: var(--fg4); font-size: 15px; }
+.loader.on { display: block; }
+.spin {
+  width: 30px; height: 30px; margin: 0 auto 12px;
+  border: 2px solid var(--bg3); border-top-color: var(--orange);
+  border-radius: 50%; animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+hr { border: none; border-top: 1px solid var(--border); margin: 22px 0; }
+
+/* ── SECTION HEADING ── */
+.sec-head {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fg4);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 5px;
+  margin-bottom: 14px;
+  margin-top: 24px;
+}
+.sec-head:first-child { margin-top: 0; }
+
+/* ── STORY CARDS ── */
+.story-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+@media(max-width:580px) { .story-grid { grid-template-columns: 1fr; } }
+.story-card {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--bg4);
+  padding: 14px 16px;
+}
+.story-card.s-what  { border-top-color: var(--blue-s); }
+.story-card.s-who   { border-top-color: var(--green-s); }
+.story-card.s-cost  { border-top-color: var(--orange); }
+.story-card.s-risk  { border-top-color: var(--red); }
+.story-label {
+  font-size: 11px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--fg4); margin-bottom: 6px;
+}
+.story-body { font-size: 15px; color: var(--fg2); line-height: 1.65; }
+.story-body b { color: var(--fg); }
+
+/* ── METRIC CARDS — horizontal, full-width rows ── */
+.metrics-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+
+.metric-row {
+  display: flex;
+  align-items: center;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  padding: 11px 16px;
+  gap: 12px;
+}
+.metric-row-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  width: 100px;
+  flex-shrink: 0;
+}
+.metric-row-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--fg);
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.metric-row-sub {
+  font-size: 13px;
+  color: var(--fg4);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* colour helpers */
+.c-orange { color: var(--orange); }
+.c-blue   { color: var(--blue); }
+.c-green  { color: var(--green); }
+.c-red    { color: var(--red); }
+.c-yellow { color: var(--yellow-s); }
+.c-gray   { color: var(--gray); }
+.c-teal   { color: var(--teal); }
+
+/* ── WARNINGS ── */
+.warn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.warn-pill {
+  font-size: 14px; font-weight: 500;
+  padding: 5px 12px;
+  border: 1px solid;
+}
+.warn-red    { background: #fff0f0; border-color: #e9b0b0; color: var(--red-s); }
+.warn-yellow { background: #fffae0; border-color: #e0cc80; color: var(--yellow-s); }
+
+/* ── FLOW DIAGRAM ── */
+.diagram-wrap {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  padding: 16px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+}
+#flow-canvas { display: block; }
+
+/* ── SEGWIT ── */
+.sw-blurb { font-size: 15px; color: var(--fg2); line-height: 1.65; margin-bottom: 14px; }
+.sw-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.sw-lbl  { font-size: 14px; color: var(--fg4); width: 140px; flex-shrink: 0; }
+.sw-track {
+  flex: 1; height: 18px;
+  background: var(--bg2); border: 1px solid var(--border);
+  display: flex; overflow: hidden; max-width: 360px;
+}
+.sw-base { background: var(--blue-s); }
+.sw-wit  { background: var(--purple); }
+.sw-lg   { background: var(--bg4); }
+.sw-val  { font-size: 14px; color: var(--fg4); width: 80px; text-align: right; }
+.sw-legend { display: flex; gap: 18px; margin-top: 8px; flex-wrap: wrap; }
+.sw-li   { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--fg4); }
+.sw-dot  { width: 12px; height: 12px; border: 1px solid rgba(0,0,0,0.1); }
+
+/* ── I/O PANELS ── */
+.io-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+@media(max-width:600px) { .io-grid { grid-template-columns: 1fr; } }
+.io-panel { background: var(--bg1); border: 1px solid var(--border); }
+.io-head {
+  background: var(--bg2); border-bottom: 1px solid var(--border);
+  padding: 8px 14px;
+  font-size: 13px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--fg3);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.io-count {
+  background: var(--bg3); border: 1px solid var(--bg4);
+  font-size: 12px; padding: 1px 7px; font-weight: 700; color: var(--fg2);
+}
+.io-item { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.io-item:last-child { border-bottom: none; }
+.io-num  { font-size: 12px; color: var(--fg4); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+.io-val  { font-size: 20px; font-weight: 700; color: var(--fg); }
+.io-sub  { font-size: 13px; color: var(--fg4); margin-top: 2px; }
+.io-hash { font-family: 'Courier New', monospace; font-size: 12px; color: var(--fg4); margin-bottom: 4px; word-break: break-all; }
+.io-tags { margin-top: 7px; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+
+/* ── BADGES ── */
+.badge {
+  display: inline-block;
+  font-size: 12px; font-weight: 700;
+  padding: 2px 7px; border: 1px solid;
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.b-p2wpkh   { background: #ddeeff; border-color: #aaccee; color: var(--blue); }
+.b-p2tr     { background: #f0e8f8; border-color: #d8c0ec; color: var(--purple); }
+.b-p2pkh    { background: #fff3e0; border-color: #f0d090; color: var(--orange); }
+.b-p2sh     { background: #fff9e0; border-color: #eedc88; color: var(--yellow-s); }
+.b-p2wsh    { background: #e8f4e8; border-color: #b8d8b8; color: var(--green); }
+.b-op_return{ background: var(--bg2); border-color: var(--border); color: var(--fg4); }
+.b-unknown  { background: #fff0f0; border-color: #e9b0b0; color: var(--red); }
+.b-dust     { background: #fff0f0; border-color: #e9b0b0; color: var(--red); }
+.b-rbf      { background: #fffae0; border-color: #e0cc80; color: var(--yellow-s); }
+.b-cb       { background: #e8f4e8; border-color: #b8d8b8; color: var(--green); }
+
+/* ── TECH DRAWER ── */
+.drawer { border: 1px solid var(--border); margin-bottom: 8px; }
+.dtrig {
+  width: 100%; background: var(--bg2); border: none;
+  border-bottom: 1px solid transparent;
+  padding: 10px 14px; cursor: pointer;
+  display: flex; align-items: center; gap: 7px;
+  font-family: var(--font); font-size: 14px; color: var(--fg3); font-weight: 500;
+  text-align: left; transition: background 0.12s;
+}
+.dtrig:hover { background: var(--bg3); color: var(--fg); }
+.dtrig.open  { border-bottom-color: var(--border); }
+.darrow { font-size: 10px; color: var(--fg4); }
+.dbody  { display: none; padding: 14px; background: #fff; }
+.dbody.on { display: block; }
+.codeblock {
+  background: var(--bg1); border: 1px solid var(--border);
+  padding: 10px 12px;
+  font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.65;
+  color: var(--blue); overflow-x: auto;
+  white-space: pre-wrap; word-break: break-all;
+  max-height: 320px; overflow-y: auto;
+}
+.code-label {
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--fg4);
+  margin-bottom: 5px; margin-top: 12px;
+}
+.code-label:first-child { margin-top: 0; }
+
+/* ── TOOLTIPS ── */
+[data-tip] { border-bottom: 1px dashed var(--fg4); cursor: help; position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; bottom: calc(100% + 7px); left: 50%;
+  transform: translateX(-50%);
+  background: var(--fg); color: var(--bg);
+  font-size: 13px; font-family: var(--font);
+  padding: 5px 10px;
+  white-space: normal; max-width: 240px; line-height: 1.5;
+  pointer-events: none; opacity: 0; transition: opacity 0.12s; z-index: 99;
+}
+[data-tip]:hover::after { opacity: 1; }
+
+/* ── BLOCK MODE ── */
+.upload-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+@media(max-width:520px) { .upload-grid { grid-template-columns: 1fr; } }
+.dz {
+  border: 1px dashed var(--bg4); padding: 18px 8px; text-align: center;
+  cursor: pointer; position: relative;
+  font-size: 14px; color: var(--fg4); background: var(--bg1);
+  transition: border-color 0.12s, color 0.12s;
+}
+.dz:hover { border-color: var(--orange); color: var(--fg); }
+.dz.ok    { border-color: var(--green); border-style: solid; color: var(--green); }
+.dz input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.dz-icon { font-size: 22px; margin-bottom: 5px; }
+
+.bcard { background: var(--bg1); border: 1px solid var(--border); padding: 18px; margin-bottom: 16px; }
+.bhead { font-size: 17px; font-weight: 700; color: var(--fg); margin-bottom: 14px; }
+.bmrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 7px; margin-bottom: 12px; }
+.txl-hdr { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg4); margin: 14px 0 6px; }
+.txrow {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--bg);
+  border: 1px solid var(--border); margin-bottom: 3px;
+  cursor: pointer; font-size: 14px; transition: background 0.1s;
+}
+.txrow:hover { background: var(--bg2); }
+.txnum { color: var(--fg4); min-width: 28px; font-size: 12px; }
+.txhsh { color: var(--fg4); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Courier New', monospace; font-size: 12px; }
+.txfee { color: var(--orange); white-space: nowrap; font-weight: 700; }
+.txvb  { color: var(--fg4); font-size: 12px; }
+.txexp { display: none; padding: 10px 12px; background: var(--bg2); border: 1px solid var(--border); border-top: none; margin-bottom: 3px; font-size: 14px; }
+.txexp.on { display: block; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <button class="tab active" onclick="go('tx',this)">Transaction</button>
+    <button class="tab" onclick="go('block',this)">Block File</button>
+  </div>
+</nav>
+
+<div class="main">
+
+  <!-- ══ TX PANEL ══ -->
+  <div id="p-tx" class="panel active">
+
+    <div class="input-section">
+      <label>Paste a transaction fixture (JSON)</label>
+      <textarea id="fix" placeholder='{"raw_tx":"0200...","prevouts":[{"txid":"...","vout":0,"value_sats":100000,"script_pubkey_hex":"..."}],"network":"mainnet"}'></textarea>
+      <div class="btn-row">
+        <button class="btn btn-action" onclick="doTx()">Analyze</button>
+        <button class="btn btn-primary" onclick="loadSamp()">Load sample</button>
+        <button class="btn btn-primary" onclick="clrTx()">Clear</button>
+      </div>
+      <p class="hint">Paste a JSON fixture with <code>raw_tx</code>, <code>prevouts</code>, and optionally <code>network</code>.</p>
+    </div>
+
+    <div class="errbox" id="tx-err"></div>
+    <div class="loader" id="tx-ld"><div class="spin"></div>Parsing transaction…</div>
+
+    <div id="tx-out" style="display:none">
+      <hr/>
+
+      <div class="sec-head">Summary</div>
+      <div class="story-grid" id="story"></div>
+
+      <div class="sec-head">Key numbers</div>
+      <div class="metrics-list" id="mets"></div>
+
+      <div class="warn-row" id="warns"></div>
+
+      <div class="sec-head">Value flow</div>
+      <div class="diagram-wrap"><canvas id="flow-canvas"></canvas></div>
+
+      <div id="sw-wrap" style="display:none">
+        <div class="sec-head">SegWit weight savings</div>
+        <p class="sw-blurb" id="sw-blurb"></p>
+        <div id="sw-bars"></div>
+        <div class="sw-legend">
+          <div class="sw-li"><div class="sw-dot" style="background:var(--blue-s)"></div>Base data</div>
+          <div class="sw-li"><div class="sw-dot" style="background:var(--purple)"></div>Witness data (75% discount)</div>
+          <div class="sw-li"><div class="sw-dot" style="background:var(--bg4)"></div>Legacy (hypothetical)</div>
+        </div>
+      </div>
+
+      <div class="sec-head">Inputs &amp; outputs</div>
+      <div class="io-grid">
+        <div class="io-panel">
+          <div class="io-head">Inputs <span class="io-count" id="n-in">0</span></div>
+          <div id="vin"></div>
+        </div>
+        <div class="io-panel">
+          <div class="io-head">Outputs <span class="io-count" id="n-out">0</span></div>
+          <div id="vout"></div>
+        </div>
+      </div>
+
+      <div class="drawer">
+        <button class="dtrig" id="dtrig" onclick="toggleDraw()">
+          <span class="darrow" id="darrow">▶</span>
+          Show technical details
+        </button>
+        <div class="dbody" id="dbody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ BLOCK PANEL ══ -->
+  <div id="p-block" class="panel">
+    <div class="input-section">
+      <label>Upload Bitcoin Core data files</label>
+      <div class="upload-grid">
+        <div>
+          <div style="font-size:13px;color:var(--fg4);margin-bottom:5px">blk*.dat — block data</div>
+          <div class="dz" id="dz-blk"><div class="dz-icon">📦</div><div id="lb-blk">blk00000.dat</div><input type="file" id="f-blk" onchange="fpick('blk')"/></div>
+        </div>
+        <div>
+          <div style="font-size:13px;color:var(--fg4);margin-bottom:5px">rev*.dat — undo data</div>
+          <div class="dz" id="dz-rev"><div class="dz-icon">↩</div><div id="lb-rev">rev00000.dat</div><input type="file" id="f-rev" onchange="fpick('rev')"/></div>
+        </div>
+        <div>
+          <div style="font-size:13px;color:var(--fg4);margin-bottom:5px">xor.dat — key</div>
+          <div class="dz" id="dz-xor"><div class="dz-icon">🔑</div><div id="lb-xor">xor.dat</div><input type="file" id="f-xor" onchange="fpick('xor')"/></div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-action" onclick="doBlock()">Parse Block</button>
+      </div>
+    </div>
+    <div class="errbox" id="block-err"></div>
+    <div class="loader" id="block-ld"><div class="spin"></div>Parsing block file…</div>
+    <div id="block-out"></div>
+  </div>
+
+</div>
+
+<script>
+const $   = id => document.getElementById(id);
+const fN  = (n,d=0) => Number(n).toLocaleString('en',{maximumFractionDigits:d});
+const btc = s => (s/1e8).toFixed(8).replace(/\.?0+$/,'')+' BTC';
+const h8  = h => h ? h.slice(0,10)+'…'+h.slice(-6) : '—';
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+const TYPE_COL = {
+  p2wpkh:'#458588', p2tr:'#8f3f71', p2pkh:'#d65d0e',
+  p2sh:'#b57614', p2wsh:'#79740e', op_return:'#928374', unknown:'#cc241d',
+};
+const TYPE_LBL = { p2wpkh:'P2WPKH', p2tr:'Taproot', p2pkh:'P2PKH', p2sh:'P2SH', p2wsh:'P2WSH', op_return:'OP_RETURN', unknown:'Unknown' };
+const B_CLS    = { p2wpkh:'b-p2wpkh', p2tr:'b-p2tr', p2pkh:'b-p2pkh', p2sh:'b-p2sh', p2wsh:'b-p2wsh', op_return:'b-op_return', unknown:'b-unknown' };
+const badge    = t => `<span class="badge ${B_CLS[t]||'b-unknown'}">${TYPE_LBL[t]||t||'?'}</span>`;
+
+const TIPS = {
+  txid:  'A unique fingerprint for this transaction, computed by hashing its data twice with SHA-256.',
+  fee:   'What the miner earns: total inputs minus total outputs.',
+  frate: 'Fee per virtual byte of transaction data. Higher = confirmed sooner. ~10 sat/vB is typical.',
+  vb:    'Virtual bytes — how Bitcoin measures transaction size for fees. Signature data is discounted.',
+  wu:    'Weight units: the raw BIP141 size measure. 4 weight units = 1 vbyte.',
+  sw:    'SegWit moves signatures outside the base transaction, earning a size discount.',
+  rbf:   'Replace-By-Fee: the sender can replace this unconfirmed transaction with a higher-fee version.',
+  lt:    'The transaction cannot be mined before this block height or Unix timestamp.',
+};
+
+/* copy helper */
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+  }).catch(() => {
+    btn.textContent = 'Error';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  });
+}
+
+/* tabs */
+function go(id, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  $('p-'+id).classList.add('active');
+  el.classList.add('active');
+}
+
+function loadSamp() {
+  $('fix').value = JSON.stringify({
+    network: 'mainnet',
+    raw_tx: '020000000111111111111111111111111111111111111111111111111111111111111111110000000000ffffffff02b0040000000000001976a914010101010101010101010101010101010101010188ac00000000000000000a6a08736f622d3230323600000000',
+    prevouts: [{ txid: '1111111111111111111111111111111111111111111111111111111111111111', vout: 0, value_sats: 2000, script_pubkey_hex: '76a914020202020202020202020202020202020202020288ac' }]
+  }, null, 2);
+}
+function clrTx() { $('fix').value=''; $('tx-out').style.display='none'; $('tx-err').classList.remove('on'); }
+
+/* analyze */
+async function doTx() {
+  const raw = $('fix').value.trim();
+  if (!raw) { showErr('tx','Paste a fixture JSON first.'); return; }
+  let fix; try { fix = JSON.parse(raw); } catch(e) { showErr('tx','Invalid JSON: '+e.message); return; }
+  $('tx-err').classList.remove('on');
+  $('tx-out').style.display = 'none';
+  $('tx-ld').classList.add('on');
+  try {
+    const r = await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({raw_tx:fix.raw_tx||'',prevouts:fix.prevouts||[],network:fix.network||'mainnet'})});
+    const d = await r.json();
+    if (!r.ok || d.ok===false) { const e=d.detail||d; showErr('tx', e?.error?.message||e?.message||JSON.stringify(e)); }
+    else renderTx(d);
+  } catch(e) { showErr('tx','Network error: '+e.message); }
+  finally { $('tx-ld').classList.remove('on'); }
+}
+function showErr(w, msg) { const el=$(w+'-err'); el.textContent='⚠ '+msg; el.classList.add('on'); }
+
+/* render */
+let _tx = null;
+function renderTx(tx) {
+  _tx = tx;
+  rStory(tx); rMetrics(tx); rWarns(tx);
+  rFlow(tx);  rSegwit(tx);  rIO(tx); rTech(tx);
+  $('tx-out').style.display = 'block';
+}
+
+/* story */
+function rStory(tx) {
+  const ni = tx.vin?.length||0, no = tx.vout?.length||0;
+  const fee = tx.fee_sats||0;
+  const who = (tx.vout||[]).map((o,i)=>{
+    if (o.script_type==='op_return') return `Output #${i}: data embedded on-chain (no value).`;
+    return `Output #${i}: <b>${fN(o.value_sats)} sats</b> (${btc(o.value_sats)})`;
+  }).join('<br>');
+  const ws = tx.warnings||[];
+  const risk = ws.length
+    ? ws.map(w=>({
+        HIGH_FEE:'The fee is unusually high.',
+        DUST_OUTPUT:'At least one output is below the dust limit — too small to spend economically.',
+        RBF_SIGNALING:'Marked replaceable: the sender can swap it for a higher-fee version before it confirms.',
+        UNKNOWN_OUTPUT_SCRIPT:'One or more outputs use an unrecognised script type.',
+      }[w.code]||w.code)).join('<br>')
+    : 'Nothing unusual.';
+
+  $('story').innerHTML = `
+    <div class="story-card s-what">
+      <div class="story-label">What is this?</div>
+      <div class="story-body">A ${tx.segwit?`<span data-tip="${TIPS.sw}">SegWit</span>`:'legacy'} Bitcoin transaction spending <b>${ni} input${ni!==1?'s':''}</b> and creating <b>${no} output${no!==1?'s':''}</b>.</div>
+    </div>
+    <div class="story-card s-who">
+      <div class="story-label">Where did the money go?</div>
+      <div class="story-body">${who}</div>
+    </div>
+    <div class="story-card s-cost">
+      <div class="story-label">What did it cost?</div>
+      <div class="story-body">Miner fee: <b>${fN(fee)} sats</b> (${btc(fee)})<br>Rate: <b>${(tx.fee_rate_sat_vb||0).toFixed(2)} <span data-tip="${TIPS.frate}">sat/vB</span></b></div>
+    </div>
+    <div class="story-card s-risk">
+      <div class="story-label">Anything to know?</div>
+      <div class="story-body">${risk}</div>
+    </div>`;
+}
+
+/* metrics — horizontal rows with copy button */
+function metRow(label, value, sub, tip, cls, copyVal) {
+  const lbl = tip ? `<span data-tip="${tip}">${label}</span>` : label;
+  const cpBtn = copyVal
+    ? `<button class="copy-btn" onclick="copyText(${JSON.stringify(copyVal)},this)">Copy</button>`
+    : '';
+  return `<div class="metric-row">
+    <div class="metric-row-label">${lbl}</div>
+    <div class="metric-row-value ${cls||''}">${value}</div>
+    ${sub ? `<div class="metric-row-sub">${sub}</div>` : ''}
+    ${cpBtn}
+  </div>`;
+}
+
+function rMetrics(tx) {
+  $('mets').innerHTML = [
+    metRow('TXID',     tx.txid||'—',                       '',                            TIPS.txid,  'c-blue',   tx.txid),
+    tx.wtxid && tx.wtxid !== tx.txid
+      ? metRow('wTXID', tx.wtxid,                          '(includes witness)',          TIPS.txid,  'c-blue',   tx.wtxid)
+      : '',
+    metRow('Fee',      fN(tx.fee_sats)+' sats',            btc(tx.fee_sats),              TIPS.fee,   'c-orange', String(tx.fee_sats)),
+    metRow('Fee rate', (tx.fee_rate_sat_vb||0).toFixed(2)+' sat/vB', '',                 TIPS.frate, '',         null),
+    metRow('Size',     fN(tx.vbytes)+' vBytes',            fN(tx.size_bytes)+' raw bytes',TIPS.vb,    '',         null),
+    metRow('Weight',   fN(tx.weight)+' wu',                '',                            TIPS.wu,    '',         null),
+    metRow('SegWit',   tx.segwit?'Yes':'No',               '',                            TIPS.sw,    tx.segwit?'c-green':'c-gray', null),
+    metRow('RBF',      tx.rbf_signaling?'Yes':'No',        '',                            TIPS.rbf,   tx.rbf_signaling?'c-yellow':'c-gray', null),
+    tx.locktime_value
+      ? metRow('Locktime', String(tx.locktime_value),      tx.locktime_type||'',          TIPS.lt,    '', null)
+      : '',
+  ].join('');
+}
+
+/* warnings */
+function rWarns(tx) {
+  const w = tx.warnings||[];
+  $('warns').innerHTML = w.map(wr=>{
+    const r = ['HIGH_FEE','UNKNOWN_OUTPUT_SCRIPT'].includes(wr.code);
+    return `<div class="warn-pill ${r?'warn-red':'warn-yellow'}">${r?'⚠':'!'} ${wr.code}${wr.message?' — '+wr.message:''}</div>`;
+  }).join('');
+}
+
+/* flow diagram */
+function rFlow(tx) {
+  const canvas = $('flow-canvas');
+  const ins  = tx.vin  || [];
+  const outs = tx.vout || [];
+  const fee  = tx.fee_sats || 0;
+  const vinSum = ins.reduce((s,i)=>s+(i.value_sats??i.prevout_value??i.spent_value??i.amount??0),0);
+  const totIn  = tx.total_input_sats || vinSum || (tx.total_output_sats+fee) || 1;
+
+  const DPR   = window.devicePixelRatio || 1;
+  const W_CSS = Math.max(520, canvas.parentElement.offsetWidth - 32);
+  const LCOL  = 220, RCOL = 220;
+  const MID   = W_CSS - LCOL - RCOL;
+  const MX    = LCOL + MID / 2;
+  const ROW_H = 54, BAR_H = 28, PT = 36;
+  const rightItems = outs.length + 1;
+  const H_CSS = Math.max(ins.length, rightItems) * ROW_H + PT * 2;
+
+  canvas.style.width  = W_CSS+'px';
+  canvas.style.height = H_CSS+'px';
+  canvas.width  = W_CSS * DPR;
+  canvas.height = H_CSS * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+  ctx.clearRect(0, 0, W_CSS, H_CSS);
+
+  const inStart  = (H_CSS - ins.length * ROW_H) / 2 + ROW_H/2;
+  const outStart = (H_CSS - rightItems  * ROW_H) / 2 + ROW_H/2;
+  const inY  = i => inStart  + i * ROW_H;
+  const outY = i => outStart + i * ROW_H;
+  const bw   = v => Math.max(14, (v/totIn) * (LCOL-24));
+
+  function rect(x,y,w,h, fill,stroke,dash) {
+    ctx.save();
+    if (dash) ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.rect(x, y-h/2, w, h);
+    if (fill)   {ctx.fillStyle=fill;   ctx.fill();}
+    if (stroke) {ctx.strokeStyle=stroke; ctx.lineWidth=1; ctx.stroke();}
+    ctx.restore();
+  }
+  function curve(x1,y1,x2,y2, col,alpha,lw) {
+    ctx.save();
+    ctx.globalAlpha=alpha; ctx.lineWidth=lw; ctx.strokeStyle=col;
+    const cp=(x1+x2)/2;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.bezierCurveTo(cp,y1,cp,y2,x2,y2); ctx.stroke();
+    ctx.restore();
+  }
+  function txt(s,x,y,col,size,align,bold) {
+    ctx.save();
+    ctx.fillStyle=col; ctx.textAlign=align; ctx.textBaseline='middle';
+    ctx.font=`${bold?'bold ':''} ${size}px Roboto,Arial,sans-serif`;
+    ctx.fillText(s,x,y);
+    ctx.restore();
+  }
+
+  txt('INPUTS',     LCOL-4, 16, '#7c6f64', 10, 'right', true);
+  txt('OUTPUTS + FEE', LCOL+MID+4, 16, '#7c6f64', 10, 'left', true);
+
+  const CY=H_CSS/2, CW=58, CH=38;
+  rect(MX-CW/2, CY, CW, CH, '#f2e5bc', '#bdae93');
+  txt('TX', MX, CY-6, '#d65d0e', 13, 'center', true);
+  txt(tx.txid?tx.txid.slice(0,8)+'…':'', MX, CY+8, '#928374', 8, 'center', false);
+
+  ins.forEach((inp,i)=>{
+    const cy=inY(i);
+    const val=inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??0;
+    const isCb=inp.txid?.match(/^0{64}$/);
+    const col='#458588';
+    const barW=bw(val), barX=LCOL-barW;
+    const lw=Math.max(1,(val/totIn)*4+0.5);
+    curve(LCOL,cy, MX-CW/2,CY, col,0.28,lw);
+    rect(barX,cy,barW,BAR_H,'#ddeeff','#aaccee');
+    txt(`In #${i}`,barX-5,cy-9,'#928374',10,'right',false);
+    txt(isCb?'coinbase':fN(val)+' sat',barX-5,cy+3,isCb?'#79740e':col,11,'right',true);
+    if (!isCb&&inp.txid) txt(inp.txid.slice(0,12)+'…',barX-5,cy+15,'#928374',9,'right',false);
+  });
+
+  outs.forEach((out,i)=>{
+    const cy=outY(i), val=out.value_sats||0;
+    const col=TYPE_COL[out.script_type]||TYPE_COL.unknown;
+    const barW=bw(val), barX=LCOL+MID;
+    const lw=Math.max(1,(val/totIn)*4+0.5);
+    curve(MX+CW/2,CY,barX,cy,col,0.28,lw);
+    rect(barX,cy,barW,BAR_H,col+'22',col);
+    txt(`Out #${i} · ${(out.script_type||'?').toUpperCase()}`,barX+barW+5,cy-9,'#928374',10,'left',false);
+    txt(fN(val)+' sat',barX+barW+5,cy+3,col,11,'left',true);
+    txt(btc(val),barX+barW+5,cy+15,'#928374',9,'left',false);
+  });
+
+  {
+    const cy=outY(outs.length), col='#d65d0e';
+    const barW=bw(fee), barX=LCOL+MID;
+    curve(MX+CW/2,CY,barX,cy,col,0.22,1.5);
+    rect(barX,cy,barW,BAR_H,'#fff3e0','#d65d0e',[4,3]);
+    txt('Miner fee',barX+barW+5,cy-9,'#928374',10,'left',false);
+    txt(fN(fee)+' sat',barX+barW+5,cy+3,col,11,'left',true);
+    txt(btc(fee),barX+barW+5,cy+15,'#928374',9,'left',false);
+  }
+}
+
+/* segwit */
+function rSegwit(tx) {
+  const w=$('sw-wrap');
+  if (!tx.segwit||!tx.segwit_savings){w.style.display='none';return;}
+  w.style.display='block';
+  const s=tx.segwit_savings, tot=s.total_bytes||1;
+  const nwP=(s.non_witness_bytes/tot*100).toFixed(1);
+  const wP =(s.witness_bytes/tot*100).toFixed(1);
+  const ratio=s.weight_if_legacy>0?s.weight_actual/s.weight_if_legacy:1;
+  $('sw-blurb').innerHTML=`This SegWit transaction is <b>${s.savings_pct}% lighter</b> than it would be in the old format. The signature data (${s.witness_bytes} bytes) gets a 75% discount. Actual weight: <b>${fN(s.weight_actual)} wu</b> vs <b>${fN(s.weight_if_legacy)} wu</b> without SegWit.`;
+  $('sw-bars').innerHTML=`
+    <div class="sw-row">
+      <div class="sw-lbl">SegWit (actual)</div>
+      <div class="sw-track" style="width:${Math.round(ratio*360)}px;max-width:360px">
+        <div class="sw-base" style="width:${nwP}%"></div>
+        <div class="sw-wit"  style="width:${wP}%"></div>
+      </div>
+      <div class="sw-val">${fN(s.weight_actual)} wu</div>
+    </div>
+    <div class="sw-row">
+      <div class="sw-lbl">Legacy (hypothetical)</div>
+      <div class="sw-track" style="width:360px;max-width:360px">
+        <div class="sw-lg" style="width:100%"></div>
+      </div>
+      <div class="sw-val">${fN(s.weight_if_legacy)} wu</div>
+    </div>`;
+}
+
+/* I/O */
+function rIO(tx) {
+  $('n-in').textContent  = tx.vin?.length||0;
+  $('n-out').textContent = tx.vout?.length||0;
+
+  $('vin').innerHTML = (tx.vin||[]).map((inp,i)=>{
+    const cb  = inp.txid?.match(/^0{64}$/);
+    const rt  = inp.relative_timelock;
+    const val = inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??null;
+    const hasVal = val !== null;
+    const valDisplay = cb ? '<span class="badge b-cb">coinbase</span>'
+      : hasVal ? `${fN(val)} sats` : '—';
+    const valSub = (!cb && hasVal) ? `<div class="io-sub">${btc(val)}</div>` : '';
+    const cpBtn = inp.txid
+      ? `<button class="copy-btn" onclick="copyText(${JSON.stringify(inp.txid)},this)">Copy txid</button>`
+      : '';
+    return `<div class="io-item">
+      <div class="io-num">Input #${i}</div>
+      <div class="io-hash">${inp.txid||'—'}:${inp.vout??'?'}</div>
+      <div class="io-val">${valDisplay}</div>
+      ${valSub}
+      <div class="io-sub">sequence: <code>0x${(inp.sequence||0).toString(16).padStart(8,'0')}</code></div>
+      <div class="io-tags">
+        ${inp.script_type?badge(inp.script_type):''}
+        ${inp.rbf_signals?'<span class="badge b-rbf">RBF</span>':''}
+        ${rt?.enabled?`<span class="badge b-rbf">⏱ ${rt.value} ${rt.type}</span>`:''}
+        ${cpBtn}
+      </div>
+    </div>`;
+  }).join('');
+
+  $('vout').innerHTML = (tx.vout||[]).map((o,i)=>{
+    const isOP   = o.script_type === 'op_return';
+    const isDust = !isOP && o.value_sats > 0 && o.value_sats < 546;
+    return `<div class="io-item">
+      <div class="io-num">Output #${i}</div>
+      <div class="io-val">${fN(o.value_sats)} sats</div>
+      <div class="io-sub">${isOP && o.value_sats===0 ? 'data output — no value' : btc(o.value_sats)}</div>
+      <div class="io-tags">
+        ${badge(o.script_type||'unknown')}
+        ${isDust?'<span class="badge b-dust">DUST</span>':''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* tech */
+function rTech(tx) {
+  let h = `<div class="code-label">Full JSON report</div>
+    <div class="codeblock">${esc(JSON.stringify(tx,null,2))}</div>`;
+  (tx.vin||[]).forEach((inp,i)=>{
+    if (inp.witness?.length) {
+      h += `<div class="code-label">Input #${i} — witness stack</div>
+        <div class="codeblock">${inp.witness.map(esc).join('\n')}</div>`;
+    }
+    if (inp.script_sig_hex) {
+      h += `<div class="code-label">Input #${i} — scriptSig</div>
+        <div class="codeblock">${esc(inp.script_sig_hex)}</div>`;
+    }
+  });
+  $('dbody').innerHTML = h;
+}
+
+function toggleDraw() {
+  const open = $('dbody').classList.toggle('on');
+  $('darrow').textContent = open?'▼':'▶';
+  $('dtrig').classList.toggle('open', open);
+}
+
+/* block mode */
+function fpick(k) {
+  const f = $('f-'+k).files[0]; if (!f) return;
+  $('lb-'+k).textContent = '✓ '+f.name;
+  $('dz-'+k).classList.add('ok');
+}
+
+async function doBlock() {
+  $('block-err').classList.remove('on'); $('block-out').innerHTML='';
+  const blk=$('f-blk').files[0], rev=$('f-rev').files[0], xor=$('f-xor').files[0];
+  if (!blk||!rev||!xor){showErr('block','Select all three files.'); return;}
+  $('block-ld').classList.add('on');
+  const fd=new FormData();
+  fd.append('blk_file',blk); fd.append('rev_file',rev); fd.append('xor_file',xor);
+  try {
+    const r=await fetch('/api/analyze-block',{method:'POST',body:fd});
+    const d=await r.json();
+    if (!r.ok||d.ok===false){const e=d.detail||d; showErr('block',e?.error?.message||JSON.stringify(e));}
+    else rBlock(d);
+  } catch(e){showErr('block','Network error: '+e.message);}
+  finally{$('block-ld').classList.remove('on');}
+}
+
+function rBlock(data) {
+  const out=$('block-out');
+  out.innerHTML=(data.blocks||[]).map((blk,bi)=>{
+    if(!blk.ok) return `<div class="errbox on">Block ${bi+1}: ${JSON.stringify(blk.error||blk)}</div>`;
+    const bh=blk.block_header||{}, st=blk.block_stats||{}, cb=blk.coinbase||{};
+    const txs=blk.transactions||[];
+    const pieH=(()=>{
+      const s=st.script_type_summary; if(!s) return '';
+      const es=Object.entries(s).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+      const tot=es.reduce((a,[,v])=>a+v,0); if(!tot) return '';
+      return `<div style="margin-top:12px"><div class="txl-hdr">Script type distribution</div>
+        ${es.map(([t,c])=>{
+          const p=(c/tot*100).toFixed(1), col=TYPE_COL[t]||'#928374';
+          return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:14px">
+            <div style="width:76px;color:var(--fg4);text-align:right">${t}</div>
+            <div style="flex:1;height:13px;background:var(--bg);border:1px solid var(--border);overflow:hidden;max-width:260px">
+              <div style="width:${p}%;height:100%;background:${col}33;border-left:2px solid ${col}"></div>
+            </div>
+            <div style="width:32px;color:${col};font-weight:700">${c}</div>
+            <div style="width:42px;color:var(--fg4)">${p}%</div>
+          </div>`;
+        }).join('')}</div>`;
+    })();
+    const txRows=txs.map((tx,ti)=>{
+      if(!tx?.txid) return '';
+      const isCb=tx.vin?.[0]?.txid?.match(/^0{64}$/);
+      return `
+        <div class="txrow" onclick="txExp('${bi}-${ti}')">
+          <span class="txnum">#${ti}</span>
+          <span class="txhsh">${tx.txid}</span>
+          ${isCb?'<span class="badge b-cb">coinbase</span>':''}
+          <span class="txfee">${fN(tx.fee_sats||0)} sat</span>
+          <span class="txvb">${tx.vbytes||'?'}vB</span>
+        </div>
+        <div class="txexp" id="te-${bi}-${ti}">
+          <span style="color:var(--fg4)">${tx.vin?.length||0} in → ${tx.vout?.length||0} out · ${tx.segwit?'SegWit':'Legacy'} · ${(tx.fee_rate_sat_vb||0).toFixed(2)} sat/vB</span>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">
+            ${(tx.vout||[]).map(o=>`${badge(o.script_type||'unknown')} <span style="font-size:13px;color:var(--fg4)">${fN(o.value_sats)} sat</span>`).join(' ')}
+          </div>
+        </div>`;
+    }).join('');
+    return `<div class="bcard">
+      <div class="bhead">Block #${cb.bip34_height||'?'} — ${h8(bh.block_hash||'')}</div>
+      <div class="bmrow">
+        ${bm('Block hash',h8(bh.block_hash||''),'c-blue')}
+        ${bm('Transactions',blk.tx_count||txs.length,'')}
+        ${bm('Total fees',fN(st.total_fees_sats||0)+' sat','c-orange')}
+        ${bm('Avg fee rate',(st.avg_fee_rate_sat_vb||0).toFixed(2)+' sat/vB','')}
+        ${bm('Total weight',fN(st.total_weight||0)+' wu','')}
+        ${bm('Merkle',bh.merkle_root_valid?'✓ Valid':'✗ Invalid',bh.merkle_root_valid?'c-green':'c-red')}
+        ${bm('Height',cb.bip34_height||'—','')}
+        ${bm('Date',new Date((bh.timestamp||0)*1e3).toISOString().slice(0,10),'')}
+      </div>
+      ${pieH}
+      <div class="txl-hdr">Transactions (${txs.length})</div>
+      ${txRows}
+    </div>`;
+  }).join('');
+}
+function bm(l,v,c){return `<div class="metric"><div class="metric-label" style="font-size:12px">${l}</div><div class="metric-value ${c}" style="font-size:15px">${v}</div></div>`;}
+function txExp(id){$('te-'+id)?.classList.toggle('on');}
+
+let _rt;
+window.addEventListener('resize',()=>{ clearTimeout(_rt); _rt=setTimeout(()=>{ if(_tx&&$('tx-out').style.display!=='none') rFlow(_tx); },150); });
+</script>
+</body>
+</html>
