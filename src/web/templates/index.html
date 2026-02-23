@@ -578,38 +578,44 @@ function clrTx() { $('fix').value=''; $('tx-out').style.display='none'; $('tx-er
 async function doTx() {
   const raw = $('fix').value.trim();
   if (!raw) { showErr('tx','Paste a fixture JSON first.'); return; }
-  let fix; try { fix = JSON.parse(raw); } catch(e) { showErr('tx','Invalid JSON: '+e.message); return; }
-  $('tx-err').classList.remove('on');
-  $('tx-out').style.display = 'none';
-  $('tx-ld').classList.add('on');
-  try {
-    const r = await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({raw_tx:fix.raw_tx||'',prevouts:fix.prevouts||[],network:fix.network||'mainnet'})});
-    const d = await r.json();
-    if (!r.ok || d.ok===false) { const e=d.detail||d; showErr('tx', e?.error?.message||e?.message||JSON.stringify(e)); }
-    else renderTx(d);
-  } catch(e) { showErr('tx','Network error: '+e.message); }
-  finally { $('tx-ld').classList.remove('on'); }
+	let fix; try { fix = JSON.parse(raw); } catch(e) { showErr('tx','Invalid JSON: '+e.message); return; }
+	$('tx-err').classList.remove('on');
+	$('tx-out').style.display = 'none';
+	$('tx-ld').classList.add('on');
+	try {
+		const r = await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},
+			body:JSON.stringify({raw_tx:fix.raw_tx||'',prevouts:fix.prevouts||[],network:fix.network||'mainnet'})});
+		const d = await r.json();
+		if (!r.ok || d.ok===false) { const e=d.detail||d; showErr('tx', e?.error?.message||e?.message||JSON.stringify(e)); }
+		else renderTx(d);
+	} catch(e) { showErr('tx','Network error: '+e.message); }
+	finally { $('tx-ld').classList.remove('on'); }
 }
 function showErr(w, msg) { const el=$(w+'-err'); el.textContent='⚠ '+msg; el.classList.add('on'); }
 
 /* render */
 let _tx = null;
 function renderTx(tx) {
-  _tx = tx;
-  rStory(tx); rMetrics(tx); rWarns(tx);
-  rFlow(tx);  rSegwit(tx);  rIO(tx); rTech(tx);
-  $('tx-out').style.display = 'block';
+	_tx = tx;
+	rStory(tx); rMetrics(tx); rWarns(tx);
+	rFlow(tx);  rSegwit(tx);  rIO(tx); rTech(tx);
+	$('tx-out').style.display = 'block';
 }
 
 /* story */
 function rStory(tx) {
-  const ni = tx.vin?.length||0, no = tx.vout?.length||0;
-  const fee = tx.fee_sats||0;
-  const who = (tx.vout||[]).map((o,i)=>{
-    if (o.script_type==='op_return') return `Output #${i}: data embedded on-chain (no value).`;
-    return `Output #${i}: <b>${fN(o.value_sats)} sats</b> (${btc(o.value_sats)})`;
-  }).join('<br>');
+	const ni = tx.vin?.length||0, no = tx.vout?.length||0;
+	const fee = tx.fee_sats||0;
+	//  const who = (tx.vout||[]).map((o,i)=>{
+	//    if (o.script_type==='op_return') return `Output #${i}: data embedded on-chain (no value).`;
+	//    return `Output #${i}: <b>${fN(o.value_sats)} sats</b> (${btc(o.value_sats)})`;
+	//  }).join('<br>');
+	const inLines = (tx.vin||[]).map((inp,i)=>
+		`Input #${i}: <b>${fN(inp.prevout?.value_sats??0)} sats</b>`).join('<br>');
+	const who = inLines + '<br>↓<br>' + (tx.vout||[]).map((o,i)=>{
+		if (o.script_type==='op_return') return `Output #${i}: data embedded on-chain (no value).`;
+		return `Output #${i}: <b>${fN(o.value_sats)} sats</b> (${btc(o.value_sats)})`;
+	}).join('<br>');
   const ws = tx.warnings||[];
   const risk = ws.length
     ? ws.map(w=>({
@@ -745,7 +751,8 @@ function rFlow(tx) {
 
   ins.forEach((inp,i)=>{
     const cy=inY(i);
-    const val=inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??0;
+   // const val=inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??0;
+	  const val=inp.prevout?.value_sats??0;
     const isCb=inp.txid?.match(/^0{64}$/);
     const col='#458588';
     const barW=bw(val), barX=LCOL-barW;
@@ -816,7 +823,8 @@ function rIO(tx) {
   $('vin').innerHTML = (tx.vin||[]).map((inp,i)=>{
     const cb  = inp.txid?.match(/^0{64}$/);
     const rt  = inp.relative_timelock;
-    const val = inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??null;
+    //const val = inp.value_sats??inp.prevout_value??inp.spent_value??inp.amount??null;
+	  const val = inp.prevout?.value_sats ?? null;
     const hasVal = val !== null;
     const valDisplay = cb ? '<span class="badge b-cb">coinbase</span>'
       : hasVal ? `${fN(val)} sats` : '—';
