@@ -8,6 +8,9 @@ set -euo pipefail
 # This script is run once before grading to set up the environment.
 ###############################################################################
 
+# Install Python dependencies
+pip install -r requirements.txt
+
 # Decompress block fixtures if not already present
 for gz in fixtures/blocks/*.dat.gz; do
   dat="${gz%.gz}"
