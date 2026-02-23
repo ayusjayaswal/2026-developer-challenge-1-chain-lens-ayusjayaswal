@@ -129,7 +129,7 @@ def _segwit_savings(tx: RawTransaction) -> Optional[dict]:
     non_witness = len(tx._raw_no_witness)
     witness_b = _witness_bytes_count(tx)
     weight_actual = non_witness * 3 + total_bytes
-    weight_if_legacy = total_bytes * 4
+    weight_if_legacy = non_witness * 4
     savings_pct = round((1 - weight_actual / weight_if_legacy) * 100, 2)
 
     return {
